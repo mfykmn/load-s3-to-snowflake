@@ -64,6 +64,25 @@ enable_schema_evolution = true error_logging = true
 - `columnsToAdd` があると `appendColumnsToTable` が実行される
 - DDL は `ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...`
 
+## 4.1 NOT NULL 制約の緩和はどこで行われるか
+Kafka Connect の schema evolution は「列追加」に加えて「NOT NULL 制約の緩和（DROP NOT NULL）」も扱う。
+
+- 実行サービス: [SnowflakeSchemaEvolutionService.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/main/java/com/snowflake/kafka/connector/internal/schemaevolution/SnowflakeSchemaEvolutionService.java)
+- マッピング: [ValidationResultMapper.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/main/java/com/snowflake/kafka/connector/internal/schemaevolution/ValidationResultMapper.java#L27-L37)
+- DDL 発行: [StandardSnowflakeConnectionService.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/main/java/com/snowflake/kafka/connector/internal/StandardSnowflakeConnectionService.java#L694-L713)
+
+要点:
+
+- `missingNotNullColNames` / `nullValueForNotNullColNames` は `columnsToDropNonNullability` に集約される
+- DDL は `ALTER TABLE ... ALTER COLUMN ... DROP NOT NULL`
+- 実行順は `ADD COLUMN` が先、`DROP NOT NULL` が後
+
+## 4.2 非対応（自動では行わない）
+Kafka Connect 準拠の schema evolution では、次は自動 DDL の対象外。
+
+- `DROP COLUMN`（列削除）
+- `ALTER COLUMN TYPE`（型変更）
+
 ## 5. 追加カラムの型決定ロジック
 型解決は `TableSchemaResolver` が担当。
 
@@ -118,8 +137,10 @@ schema evolution で実際の Kafka Connect type/name を Snowflake 型へ落と
 通常の Snowflake テーブル前提では、挙動は次の通り。
 
 1. テーブル未存在時は metadata 中心の最小 DDL で作成
-2. 業務カラムは後段の schema evolution で追加
-3. 追加カラム型は schema 有無で決まる（schema -> 明示型、schema-less -> 値推論）
+2. 業務カラムは後段の schema evolution で追加される
+3. NOT NULL 制約違反時は `DROP NOT NULL` で緩和される
+4. 型変更・列削除は schema evolution の自動DDL対象ではない
+5. 追加カラム型は schema 有無で決まる（schema -> 明示型、schema-less -> 値推論）
 
 このため、RAW テーブルへまず取り込み、後段で整形する運用は Kafka Connector 実装方針と整合する。
 

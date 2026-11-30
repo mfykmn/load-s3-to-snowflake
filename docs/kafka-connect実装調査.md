@@ -133,6 +133,20 @@ schema evolution で実際の Kafka Connect type/name を Snowflake 型へ落と
 
 - [test_se_auto_table_creation_json.py](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/test/tests/schema_evolution/test_se_auto_table_creation_json.py#L1-L9)
 
+## 6.1 CDC データ投入は MERGE か
+結論として、Kafka Connect（Snowflake Sink Connector）の CDC 取り込みは標準で MERGE を使わない。
+
+根拠:
+
+- データ投入の主経路は Snowpipe Streaming Ingest SDK の行追加（append）である
+- 手動 Pipe の統合テストでも、Pipe 定義は `COPY INTO ... FROM TABLE(DATA_SOURCE(TYPE => 'STREAMING'))` となっている
+- connector 側の schema evolution は DDL（ADD COLUMN / DROP NOT NULL）であり、DML の UPSERT/DELETE を MERGE で解決する実装ではない
+
+含意:
+
+- CDC の `c/u/d` は「イベント行」として取り込まれる
+- 「主キー単位で最新 1 行に集約」は connector 本体ではなく、後段（LandingSync/Compaction/別ジョブ）で実装する
+
 ## 7. まとめ
 通常の Snowflake テーブル前提では、挙動は次の通り。
 
@@ -141,6 +155,7 @@ schema evolution で実際の Kafka Connect type/name を Snowflake 型へ落と
 3. NOT NULL 制約違反時は `DROP NOT NULL` で緩和される
 4. 型変更・列削除は schema evolution の自動DDL対象ではない
 5. 追加カラム型は schema 有無で決まる（schema -> 明示型、schema-less -> 値推論）
+6. CDC データ投入は append ベースで、MERGE による最新行集約は自動実行されない
 
 このため、RAW テーブルへまず取り込み、後段で整形する運用は Kafka Connector 実装方針と整合する。
 
@@ -150,3 +165,12 @@ Phase 2 の `debezium_type_converter.py` 実装時は、モジュール先頭ま
 - [SnowflakeColumnTypeMapper.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/main/java/com/snowflake/kafka/connector/internal/schemaevolution/SnowflakeColumnTypeMapper.java)
 - [TableSchemaResolver.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/main/java/com/snowflake/kafka/connector/internal/schemaevolution/TableSchemaResolver.java#L134-L153)
 - [SnowflakeColumnTypeMapperTest.java](https://github.com/snowflakedb/snowflake-kafka-connector/blob/master/src/test/java/com/snowflake/kafka/connector/internal/schemaevolution/SnowflakeColumnTypeMapperTest.java)
+
+## 9. LandingSync への具体適用（append-only）
+本調査結果を LandingSync 実装へ落とすと、データ同期の最小実装は次になる。
+
+1. `RAW` から `op in ('c','u','r','d')` の DML のみ抽出
+2. `c/u/r` は `payload.after` を展開して追記
+3. `d` は `payload.before` を展開して追記（`__is_deleted=true`）
+4. `source_file + source_row_number + op` でイベントキーを作り、重複追記を防ぐ TODO: ここのルールは変わる予定
+5. MERGE は使わず、append-only INSERT を採用

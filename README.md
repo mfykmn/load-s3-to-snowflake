@@ -13,4 +13,5 @@ S3 (Debezium JSON)
 
 - **COPY INTO** (`src/copy_into/`): S3 → RAW テーブルへのデータ転送
 - **LandingSync** (`src/landing_sync/`): RAW テーブル → Landing テーブルへのスキーマ同期・データ同期
+SchemaEvolutionは自前実装
 - **Compaction**: Landing → Target テーブルへの整形・MERGE（別リポジトリ）

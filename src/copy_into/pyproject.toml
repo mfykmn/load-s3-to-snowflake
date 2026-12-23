@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "copy-into"
+version = "0.1.0"
+description = "S3 から Snowflake RAW テーブルへ COPY INTO するスクリプト"
+requires-python = ">=3.10"
+dependencies = [
+    "snowflake-connector-python>=3.6.0",
+    "python-dotenv>=1.0.0",
+    "cryptography>=41.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "ruff>=0.1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["copy_into"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

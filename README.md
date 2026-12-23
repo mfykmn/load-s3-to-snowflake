@@ -32,4 +32,6 @@ S3 (Debezium JSON(flat format))
   DDL イベントは DDL テーブルへ取り込み、スキーマ変更履歴として保持
 - **Compaction**: Landing → Target テーブルへの整形・MERGE（別リポジトリ）
 
+Camel から Compaction まで通して動かす手順は [DEVELOPER.md](DEVELOPER.md) を参照。
+
 ※ DWHごとに`DWHでのSchemaEvolutionに対応しているか?`と`Landingテーブルの作成部分の実装`を行う必要がある

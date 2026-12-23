@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "landing-load"
+version = "0.1.0"
+description = "S3 (flat 形式) から Snowflake Landing テーブルへのデータ取り込みツール"
+requires-python = ">=3.9"
+dependencies = [
+    "snowflake-connector-python>=3.6.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "cryptography>=41.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "pytest-mock>=3.12.0",
+    "ruff>=0.1.0",
+]
+
+[project.scripts]
+landing-load = "landing_load.main:main"
+
+# このディレクトリ自体がパッケージなので、ファイルを landing_load/ 配下へ置き直して whl に入れる
+[tool.hatch.build.targets.wheel]
+include = [
+    "__init__.py",
+    "config.py",
+    "landing_load.py",
+    "main.py",
+    "snowflake_client.py",
+]
+
+# pip install -e では親ディレクトリ（src/）をパスに通し、このディレクトリを landing_load パッケージとして読ませる
+dev-mode-dirs = [".."]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "landing_load"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
